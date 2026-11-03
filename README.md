@@ -23,8 +23,18 @@ image of the system you want.
 
 ## Build
 
+`linux-src/` is the kernel branch exported without its top-level
+`.gitignore` (pmbootstrap's `--src` copy skips everything that file lists,
+and the kernel's lists `*.bc`, e.g. `kernel/time/timeconst.bc`):
+
 ```sh
-./pmb.sh build --force --src=/home/tot/work/mainline-dream2lte/linux linux-samsung-dream2lte
+rm -rf linux-src && mkdir linux-src
+git -C ~/work/mainline-dream2lte/linux archive HEAD | tar -x -C linux-src
+rm linux-src/.gitignore
+```
+
+```sh
+./pmb.sh build --force --src=/home/tot/work/pmos-dream2lte/linux-src linux-samsung-dream2lte
 ./pmb.sh build device-samsung-dream2lte firmware-samsung-dream2lte
 ./pmb.sh install --password <pw>
 ./pmb.sh export        # -> /tmp/postmarketOS-export/{boot.img,samsung-dream2lte.img}
