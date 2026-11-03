@@ -1,0 +1,2 @@
+# set the Bluetooth address from EFS, see dream2lte-btaddr
+ACTION=="add", SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]*", ENV{DEVTYPE}=="host", RUN+="/usr/libexec/dream2lte-btaddr %k"

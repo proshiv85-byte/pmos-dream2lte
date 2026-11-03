@@ -1,3 +1,7 @@
 work/
 src/
 linux-src/
+# not redistributable, see tools/get-blobs.sh
+/pmaports/device/testing/firmware-samsung-dream2lte/*
+!/pmaports/device/testing/firmware-samsung-dream2lte/APKBUILD
+/pmaports/device/testing/linux-samsung-dream2lte/dt.img

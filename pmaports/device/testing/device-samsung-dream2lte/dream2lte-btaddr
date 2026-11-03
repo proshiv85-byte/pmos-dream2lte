@@ -1,0 +1,17 @@
+#!/bin/sh
+# The BCM4361 comes up with a default Bluetooth address, which the kernel
+# treats as unconfigured. Set the phone's own one from the EFS partition.
+# Run by udev when hci0 appears.
+addr=$(cat /etc/bluetooth/bt_addr 2>/dev/null)
+if [ -z "$addr" ]; then
+	m=$(mktemp -d) || exit 1
+	if mount -o ro,noload /dev/disk/by-partlabel/EFS "$m" 2>/dev/null; then
+		addr=$(cat "$m/bluetooth/bt_addr" 2>/dev/null)
+		umount "$m"
+	fi
+	rmdir "$m"
+	[ -n "$addr" ] || exit 0
+	mkdir -p /etc/bluetooth
+	echo "$addr" > /etc/bluetooth/bt_addr
+fi
+exec btmgmt --index "${1#hci}" public-addr "$addr"

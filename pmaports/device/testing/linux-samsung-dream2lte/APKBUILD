@@ -1,0 +1,100 @@
+# Kernel config: arm64 defconfig + config/dream2lte.fragment of
+# dream2lte-mainline + pmos.fragment (this package), see make-config.sh
+maintainer="proshiv85-byte <proshiv85@gmail.com>"
+pkgname=linux-samsung-dream2lte
+pkgver=7.3.0_git20261016
+pkgrel=1
+pkgdesc="Mainline kernel for the Samsung Galaxy S8+ (dream2lte)"
+arch="aarch64"
+_carch="arm64"
+_flavor="samsung-dream2lte"
+url="https://github.com/proshiv85-byte/dream2lte-mainline"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps pmb:cross-native pmb:kconfigcheck-community"
+makedepends="
+	bc
+	bison
+	clang
+	dtc
+	elfutils-dev
+	flex
+	linux-headers
+	lld
+	llvm
+	lz4
+	openssl-dev
+	pahole
+	perl
+	postmarketos-installkernel
+	python3
+	zstd
+"
+
+# mainline (start of the 7.4 merge window) + the dream2lte-mainline patches
+_commit="a804c5742bff224d4cb4d25dd383554d598be32b"
+_d2l_commit="main"
+_config="config-$_flavor.aarch64"
+source="
+	linux-$_commit.tar.gz::https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/snapshot/linux-$_commit.tar.gz
+	dream2lte-mainline-$_d2l_commit.tar.gz::https://github.com/proshiv85-byte/dream2lte-mainline/archive/$_d2l_commit.tar.gz
+	$_config
+	shim.S
+	initrd.c
+	lz4.c
+	shim.lds
+	shim.mk
+	dt.img
+"
+builddir="$srcdir/linux-$_commit"
+
+prepare() {
+	default_prepare
+	# (absent with "pmbootstrap build --src", the tree is patched then)
+	local p
+	for p in "$srcdir"/dream2lte-mainline-*/patches/*.patch; do
+		[ -f "$p" ] || continue
+		patch -p1 -N < "$p"
+	done
+	cp "$srcdir/$_config" .config
+}
+
+build() {
+	# clang does all targets, no gcc cross compiler needed
+	unset LDFLAGS CROSS_COMPILE
+	make ARCH="$_carch" LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1))-postmarketOS"
+
+	# S-Boot loads the boot.img kernel to 0x80080000; the shim moves the
+	# Image to a 2 MiB boundary and passes the DTB and the ramdisk
+	mkdir -p "$srcdir"/shim
+	cp "$srcdir"/shim.S "$srcdir"/initrd.c "$srcdir"/lz4.c "$srcdir"/shim.lds \
+		"$srcdir"/shim
+	# LZ4: the Image alone is bigger than the 40 MiB BOOT partition
+	make -C "$srcdir"/shim -f "$srcdir"/shim.mk LZ4=1 \
+		CC="clang --target=aarch64-linux-gnu -fuse-ld=lld" \
+		OBJCOPY=llvm-objcopy \
+		IMAGE="$builddir"/arch/arm64/boot/Image \
+		DTB="$builddir"/arch/arm64/boot/dts/exynos/exynos8895-dream2lte.dtb
+
+	# shim.lds keeps all code and data below IMAGE_DEST (the link fails
+	# otherwise): the Image unpacked there overwrites the payload
+}
+
+package() {
+	mkdir -p "$pkgdir"/boot
+	make modules_install dtbs_install \
+		ARCH="$_carch" \
+		LLVM=1 \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_MOD_STRIP=1 \
+		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
+	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+
+	install -D "$builddir"/include/config/kernel.release \
+		"$pkgdir"/usr/share/kernel/"$_flavor"/kernel.release
+
+	install -Dm644 "$srcdir"/shim/shim.bin "$pkgdir"/boot/vmlinuz
+	# Samsung DTBH image: S-Boot wants one to pick an entry from, even
+	# though the shim brings its own DTB
+	install -Dm644 "$srcdir"/dt.img "$pkgdir"/boot/dt.img
+}
