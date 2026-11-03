@@ -5,13 +5,13 @@
 # fwidth()-antialiased drawing (GTK4, Firefox WebRender) comes out garbled.
 # Without NVK (Vulkan for NVIDIA) and rusticl (OpenCL): both are Rust,
 # which pmbootstrap's crossdirect builds for the wrong machine.
-# pkgrel 100: stays ahead of Alpine's rebuilds of the same version; rebase
+# pkgrel >= 100: stays ahead of Alpine's rebuilds of the same version; rebase
 # when Alpine moves to a new pkgver.
 # Contributor: David Heidelberg <david@ixit.cz>
 maintainer="team/alpine-desktop <achill@achill.org>"
 pkgname=mesa
 pkgver=26.2.6
-pkgrel=100
+pkgrel=101
 pkgdesc="Mesa DRI OpenGL library"
 url="https://www.mesa3d.org"
 arch="all"
@@ -441,5 +441,5 @@ bc1824e1e4452a40732fc69874d7e1a66f7803717a314790dcf48867eba34bc9441331ef031e3869
 91bdda3a4b5906963c8c0053ebb924b952dac3d50e66afee87a7abebf82141426b34dce7e1947fe18c54dedd33537792ec13a94504ff7ad890243507d57fdc88  23575.patch
 ce1887fb7d425b94c375a0547bee40c308809c01f5ce1bcddabcc69a7fcb445efb9d5f5c7bac49b2778ab40687c7bce204d278b0bf028d124c75e59083107fba  riscv64-tls.patch
 0ca39282aa42d0b10a5d88a49cc91aea94caa6a9785e7bf75071d101c09ec5debd63a4478053657e163c94007d765d1f05c98a12fe16ad044c3fc10ef1fc27e9  llvm23.patch
-ddcd61fa52b8db8f89c1a3718ea2307d26ab5f6d52fb7399b87b245e57326d0d6fe720f071a4cdf827e76164651d7141c546664e24e4e68b141c6de8c01d2ce0  0001-pan-bi-fix-derivatives-on-Mali-G71.patch
+a4cdb0e1a08745e3ca26ceb273c2f990fc6ef233ab39de7fb23b5966fad0fbfdfb7c280f4554a6f5a54cb5a385e1aaa87cb354288cccad1434ffa0f8ce998906  0001-pan-bi-fix-derivatives-on-Mali-G71.patch
 "
