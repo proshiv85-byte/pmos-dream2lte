@@ -2,8 +2,8 @@
 
 postmarketOS (Phosh, systemd edge) on the mainline kernel from
 [dream2lte-mainline](https://github.com/proshiv85-byte/dream2lte-mainline).
-pmOS lives on the SYSTEM partition (sda17); ARMtix stays on USERDATA (sda27).
-Both boot from BOOT (sda7): flash the boot image of the system you want.
+The rootfs goes on the SYSTEM partition (sda17), the boot image on BOOT
+(sda7); USERDATA is not touched.
 
 Works: display and touch, Phosh with GPU rendering, WiFi, Bluetooth, sound
 (loudspeaker and headphones), USB networking and SSH, hardware video decoding
@@ -82,7 +82,7 @@ The images: `work/chroot_native/home/pmos/rootfs/samsung-dream2lte.img`
 
 ## Install
 
-From ARMtix over SSH:
+From a Linux system running on the phone, over SSH:
 
 ```sh
 P=root@172.16.42.1
@@ -92,9 +92,3 @@ cat boot.img | ssh $P 'dd of=/dev/sda7 bs=1M conv=fsync && reboot'
 
 or from TWRP over adb (`dd` to `/dev/block/sda17` and `/dev/block/sda7`).
 Then log in as the user from `cfg/` (SSH: `ssh <user>@172.16.42.1`).
-
-## Back to ARMtix
-
-Flash the ARMtix boot image (`~/work/mainline-dream2lte/out/boot-mainline.img`,
-built by `tools/flash-ssh.sh` there) to sda7, from pmOS over SSH
-(`sudo dd ...`) or from TWRP.

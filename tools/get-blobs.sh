@@ -1,8 +1,8 @@
 #!/bin/sh
 # Files that are not in this repo because they can't be redistributed:
-# - the Samsung firmware of firmware-samsung-dream2lte, copied from a phone
-#   that runs ARMtix or postmarketOS with it installed (PH, default
-#   root@172.16.42.1; it reads /usr/lib/firmware)
+# - the Samsung firmware of firmware-samsung-dream2lte, copied over SSH from
+#   a phone whose running system has it in /usr/lib/firmware (PH, default
+#   root@172.16.42.1)
 # - dt.img of linux-samsung-dream2lte: the Samsung DTBH image S-Boot wants,
 #   extracted from the phone's own boot.img by the mainline repo
 #   (tools/extract-dtbh.py, backup/dt-4.4.img; DTIMG to override)
