@@ -1,0 +1,105 @@
+#!/bin/sh
+# Copy the Samsung firmware this phone needs into /usr/lib/firmware, once:
+# it can't be redistributed, so it comes from the phone itself.
+#
+# - WiFi, Bluetooth, audio DSP, video decoder: from the VENDOR partition
+#   (Samsung's Android vendor image)
+# - CPU frequency (APM DVFS plugin): built into Samsung's 4.4 kernels; taken
+#   from the kernel in RECOVERY (TWRP) with kfw, checked by sha256
+#
+# Runs at boot before udev loads the drivers (dream2lte-firmware-import
+# .service). If it installed anything, it reboots once so that every driver
+# finds its firmware. Delete $STAMP to run it again.
+
+FW=/usr/lib/firmware
+STAMP=/var/lib/dream2lte/firmware-imported
+W=/run/dream2lte-fw
+DVFS=exynos8895_acpm_dvfs.fw
+DVFS_SHA256=a272830513378dc2fc5bfa23a3d08dbff38fffdf47b5b6c3de572cd4d0eea7e2
+
+log() { echo "dream2lte-firmware-import: $*" > /dev/kmsg; echo "$*"; }
+
+# partition by GPT name, without udev
+part() {
+	for u in /sys/class/block/*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u"; then
+			echo /dev/$(grep '^DEVNAME=' "$u" | cut -d= -f2)
+			return
+		fi
+	done
+}
+
+new=0
+# copy SRC DST: from the mounted VENDOR, when DST is not there yet
+copy() {
+	[ -f "$FW/$2" ] && return
+	if [ -f "$W/vendor/$1" ]; then
+		mkdir -p "$(dirname "$FW/$2")"
+		cp "$W/vendor/$1" "$FW/$2" && new=$((new + 1)) && log "installed $2"
+	else
+		log "not on VENDOR: $1"
+	fi
+}
+
+mkdir -p $W/vendor $W/efs
+
+VENDOR=$(part VENDOR)
+if [ -n "$VENDOR" ] && mount -t ext4 -o ro,noload "$VENDOR" $W/vendor; then
+	copy etc/wifi/bcmdhd_sta.bin_b0 brcm/brcmfmac4361-pcie.bin
+	copy etc/wifi/nvram.txt_r02j_b0 brcm/brcmfmac4361-pcie.txt
+	copy etc/wifi/bcmdhd_clm.blob brcm/brcmfmac4361-pcie.clm_blob
+
+	# Bluetooth patch file: semco or murata module, as EFS says
+	mod=semco
+	EFS=$(part EFS)
+	if [ -n "$EFS" ] && mount -o ro "$EFS" $W/efs; then
+		grep -q '"WIFI":"murata' $W/efs/FactoryApp/HwPartInform 2>/dev/null && mod=murata
+		umount $W/efs
+	fi
+	copy firmware/bcm4361B0_$mod.hcd brcm/BCM4347B0.hcd
+
+	for f in calliope_sram calliope_dram calliope_iva; do
+		copy firmware/$f.bin $f.bin
+	done
+	for f in SoundBoosterParam dsm dsm_tune APBargeIn_AUDIO_SLSI \
+		 APBiBF_AUDIO_SLSI AP_AUDIO_SLSI; do
+		copy firmware/$f.bin abox/$f.bin
+	done
+	copy firmware/mfc_fw.bin s5p-mfc-v11.fw
+	umount $W/vendor
+else
+	log "cannot mount VENDOR: no WiFi, Bluetooth, sound or video decoder firmware"
+fi
+
+if [ ! -f $FW/$DVFS ]; then
+	found=
+	for p in RECOVERY BOOT; do
+		dev=$(part $p)
+		[ -n "$dev" ] || continue
+		dd if="$dev" of=$W/part.img bs=1M count=64 2>/dev/null || continue
+		n=$(/usr/libexec/dream2lte-kfw $W/part.img $DVFS $W/dvfs 2>/dev/null)
+		rm -f $W/part.img
+		i=0
+		while [ $i -lt "${n:-0}" ]; do
+			if [ "$(sha256sum < $W/dvfs.$i | cut -d' ' -f1)" = $DVFS_SHA256 ]; then
+				cp $W/dvfs.$i $FW/$DVFS && new=$((new + 1)) &&
+					log "installed $DVFS (from $p)"
+				found=1
+				break 2
+			fi
+			i=$((i + 1))
+		done
+	done
+	rm -f $W/dvfs.*
+	[ -n "$found" ] || log "no Samsung kernel in RECOVERY or BOOT: CPUs stay at the bootloader's clock"
+fi
+
+rm -rf $W
+mkdir -p "$(dirname $STAMP)"
+date > $STAMP
+if [ $new -gt 0 ]; then
+	log "$new firmware files installed, rebooting once"
+	sync
+	systemctl --no-block reboot
+fi
+exit 0

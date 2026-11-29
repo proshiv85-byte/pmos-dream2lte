@@ -3,7 +3,7 @@ maintainer="proshiv85-byte <proshiv85@gmail.com>"
 pkgname=device-samsung-dream2lte
 pkgdesc="Samsung Galaxy S8+ (mainline)"
 pkgver=1
-pkgrel=2
+pkgrel=3
 url="https://github.com/proshiv85-byte/dream2lte-mainline"
 license="MIT"
 arch="aarch64"
@@ -21,13 +21,15 @@ source="
 	ucm2/HiFi.conf
 	dream2lte-btaddr
 	90-dream2lte-btaddr.rules
-"
-subpackages="
-	$pkgname-nonfree-firmware:nonfree_firmware
+	dream2lte-firmware-import
+	dream2lte-firmware-import.service
+	dream2lte-kfw.c
 "
 
 build() {
 	devicepkg_build $startdir $pkgname
+	# reads the CPU frequency firmware out of a Samsung kernel image
+	${CC:-gcc} $CFLAGS -O2 -Wall -o dream2lte-kfw "$srcdir"/dream2lte-kfw.c
 }
 
 package() {
@@ -41,17 +43,25 @@ package() {
 		-t "$pkgdir"/usr/libexec
 	install -Dm644 "$srcdir"/90-dream2lte-btaddr.rules \
 		-t "$pkgdir"/usr/lib/udev/rules.d
+
+	# the Samsung firmware is not redistributable: copied from the phone's
+	# own VENDOR and RECOVERY partitions at first boot
+	install -Dm755 "$srcdir"/dream2lte-firmware-import dream2lte-kfw \
+		-t "$pkgdir"/usr/libexec
+	install -Dm644 "$srcdir"/dream2lte-firmware-import.service \
+		-t "$pkgdir"/usr/lib/systemd/system
+	mkdir -p "$pkgdir"/usr/lib/systemd/system/sysinit.target.wants
+	ln -s ../dream2lte-firmware-import.service \
+		"$pkgdir"/usr/lib/systemd/system/sysinit.target.wants/
 }
 
-nonfree_firmware() {
-	pkgdesc="Samsung firmware: WiFi, Bluetooth, audio DSP, video decoder, CPU frequency"
-	depends="firmware-samsung-dream2lte"
-	mkdir "$subpkgdir"
-}
 sha512sums="
 9d51db85d328fce26efb74917992bfe4a573159a138db8cd2d2c1ee4bcae4bc7126cb9727f24d193b55e050189d0b7cee47dc8df8c298ce7ea82c7386e805bf9  deviceinfo
 e362c2856849eca87c3d8555e02a0889f5d4094af25221381c22f2ece17d04763be131e3fe9540851ba4391f4a673393438297e820c5383dca5f1acffe0b54a1  dream2lte.conf
 af0fc864911e1be5c1b364f9d2e0feb665b0ff5d0c755f757deec6f6c2308fe36adcb74d437eb3dcbf33e1b0cc29e0bac37cf8ad2748911cb9e93a98a3ae12b6  HiFi.conf
 7bf293de2529c3158444a60ac461449d17cbd2c87adabe241d79c5e7406aefc69a90c493befdef843d4e1e870dc4f259b80ed852e201fad061ff40eb1e0139e8  dream2lte-btaddr
 a72f657de13cf03d7966979ab47e0214c7fb38722e6db6a16d5a42107b3c292aeaee69f2641f58c8f8a73821e0dfe3591e3b1adaa1591aa6223fada63a771d04  90-dream2lte-btaddr.rules
+e002e63e77ade87735cd511a3d1853270c78b95e115d5250f23411f2c085a4f33b102277c05bcd718a5b044c66cf6db7802ac92011be94012f666f5ab721b684  dream2lte-firmware-import
+43413c640df54dbcc69337ef6067f19cb86b5ae4c89e4301537bb91ecb8adce1b2175b200c823a636b7c718d974ff2f43e44df3533e02b06aa6ea3d80bbe831a  dream2lte-firmware-import.service
+1a0a905e9207bbfbdea9411e2f075b3fefbbaf03b95ea2be9f59801bc76b60145c1f5271a8e707e19b2902eca7b80824472d625d111f7fe6c64efbfb2bc8bb46  dream2lte-kfw.c
 "

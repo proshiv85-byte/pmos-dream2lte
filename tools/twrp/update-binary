@@ -1,0 +1,125 @@
+#!/sbin/sh
+# postmarketOS installer for the Samsung Galaxy S8+ Exynos (SM-G955F,
+# dream2lte), mainline kernel. Run from TWRP: Install -> this zip.
+#
+#  - Writes the postmarketOS image to the SYSTEM partition (sda17). This
+#    ERASES the Android system on it. USERDATA (internal storage) and the SD
+#    card are not touched.
+#  - Flashes the postmarketOS boot image to BOOT.
+#  - The zip contains no Samsung firmware: postmarketOS copies it from this
+#    phone's VENDOR partition (WiFi, Bluetooth, audio, video decoder) and
+#    from TWRP's kernel in RECOVERY (CPU frequency) on its first boot, and
+#    then reboots once.
+# Afterwards: TWRP -> Reboot -> System.
+
+OUTFD=$2
+ZIP=$3
+W=/tmp/pmos-install
+D=pmos
+
+ui() { printf 'ui_print %s\n' "$*" > /proc/self/fd/$OUTFD; }
+# next part of the progress bar: SIZE (fraction), filled over SECONDS
+progress() { printf 'progress %s %s\n' "$1" "$2" > /proc/self/fd/$OUTFD; }
+cleanup() { rm -rf $W; }
+abort() { ui ""; ui "ERROR: $*"; ui "Installation aborted."; cleanup; exit 1; }
+
+BB=$W/$D/busybox
+# TWRP's sh has 32-bit arithmetic, too small for partition and image sizes
+# (6.8 GB SYSTEM came out negative): unpack busybox, continue in its ash
+if [ -z "$PMOS_IN_ASH" ]; then
+	rm -rf $W; mkdir -p $W
+	unzip -o "$ZIP" $D/busybox -d $W >/dev/null 2>&1 || abort "cannot unpack busybox"
+	chmod 755 $BB
+	export PMOS_IN_ASH=1
+	exec $BB ash "$0" "$@"
+fi
+
+logo() {
+	while IFS= read -r l; do ui "$l"; done <<'LOGO'
+                8
+               888
+              88888
+             8888888
+            888888888
+           88888888888
+          8  8888888888
+         888  8888888888
+        88888  8888888888
+       8888888  8888888888
+      888888888  88888 8888
+     88888888888  8888   888
+    8888888888888  888     88
+   888888888888888  88       8
+  88888888888888888888888888888
+ 8888888888888888888888888888888
+888888888888888888888888888888888
+LOGO
+}
+logo
+ui ""
+ui "postmarketOS recovery installer"
+ui "Samsung Galaxy S8+ (dream2lte), mainline kernel"
+ui ""
+ui "Extracting files..."
+
+$BB unzip -o "$ZIP" $D/boot.img $D/build-info $D/sha256sums -d $W >/dev/null 2>&1 \
+	|| abort "cannot unpack installer files"
+. $W/$D/build-info 2>/dev/null
+ui "Build ${BUILD_DATE:-?}, kernel ${KERNEL_VERSION:-?}"
+
+# ---------------------------------------------------------------- checks
+ui "Checking device..."
+BL=$(getprop ro.boot.bootloader)
+[ -z "$BL" ] && BL=$(getprop ro.bootloader)
+case "$BL" in
+	G955F*) ;;
+	*) abort "this zip is only for the Galaxy S8+ Exynos (SM-G955F); bootloader is '$BL'" ;;
+esac
+BOOT=$(readlink -f /dev/block/by-name/BOOT)
+SYSTEM=$(readlink -f /dev/block/by-name/SYSTEM)
+[ -b "$BOOT" ] || abort "BOOT partition not found"
+[ -b "$SYSTEM" ] || abort "SYSTEM partition not found"
+
+want() { $BB grep " $1\$" $W/$D/sha256sums | cut -d' ' -f1; }
+. $W/$D/build-info
+SYS_BYTES=$(( $($BB cat /sys/class/block/$(basename $SYSTEM)/size) * 512 ))
+[ "$SYS_BYTES" -ge "${IMAGE_BYTES:-0}" ] \
+	|| abort "SYSTEM ($SYS_BYTES bytes) is smaller than the image ($IMAGE_BYTES bytes)"
+
+ui "Verifying package..."
+progress 0.10 15
+[ "$($BB sha256sum < $W/$D/boot.img | cut -d' ' -f1)" = "$(want boot.img)" ] \
+	|| abort "boot.img checksum mismatch"
+[ "$($BB unzip -p "$ZIP" $D/rootfs.img.xz | $BB sha256sum | cut -d' ' -f1)" = "$(want rootfs.img.xz)" ] \
+	|| abort "rootfs.img.xz checksum mismatch (corrupt download?)"
+
+# ---------------------------------------------------------------- SYSTEM
+ui "Unmounting /system..."
+for m in /system_root /system /mnt/system; do umount $m 2>/dev/null; done
+$BB grep -q "^$SYSTEM " /proc/mounts && abort "SYSTEM is still mounted"
+ui "Writing rootfs image to $SYSTEM..."
+progress 0.65 150
+$BB unzip -p "$ZIP" $D/rootfs.img.xz | $BB unxz -c | $BB dd of=$SYSTEM bs=4M 2>/dev/null \
+	|| abort "writing SYSTEM failed"
+sync
+ui "Verifying $SYSTEM..."
+progress 0.20 30
+[ "$($BB head -c $IMAGE_BYTES $SYSTEM | $BB sha256sum | cut -d' ' -f1)" = "$(want rootfs.img)" ] \
+	|| abort "SYSTEM verification failed - flash the zip again"
+
+# ---------------------------------------------------------------- BOOT
+ui "Flashing boot.img to $BOOT..."
+progress 0.05 2
+$BB dd if=$W/$D/boot.img of=$BOOT bs=1M 2>/dev/null || abort "writing BOOT failed"
+sync
+SZ=$($BB wc -c < $W/$D/boot.img)
+[ "$($BB head -c $SZ $BOOT | $BB sha256sum | cut -d' ' -f1)" = "$(want boot.img)" ] \
+	|| abort "BOOT verification failed - flash the zip again"
+
+ui "Done."
+ui ""
+ui "Reboot to system. The first boot copies the"
+ui "firmware from this phone and reboots once."
+ui "Login: user / 147147 (change it with passwd)"
+cleanup
+exit 0
