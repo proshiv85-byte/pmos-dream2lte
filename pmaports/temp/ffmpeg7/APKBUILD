@@ -12,7 +12,7 @@
 maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=ffmpeg7
 pkgver=7.1.5
-pkgrel=100
+pkgrel=101
 pkgdesc="Complete and free Internet live audio and video broadcasting solution for Linux/Unix"
 url="https://ffmpeg.org/"
 arch="all"

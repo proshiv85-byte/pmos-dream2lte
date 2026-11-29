@@ -2,8 +2,8 @@
 # dream2lte-mainline + pmos.fragment (this package), see make-config.sh
 maintainer="proshiv85-byte <proshiv85@gmail.com>"
 pkgname=linux-samsung-dream2lte
-pkgver=7.3.0_git20261016
-pkgrel=1
+pkgver=7.3.0_git20261129
+pkgrel=0
 pkgdesc="Mainline kernel for the Samsung Galaxy S8+ (dream2lte)"
 arch="aarch64"
 _carch="arm64"

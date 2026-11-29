@@ -4,13 +4,10 @@ Date: Fri, 23 Oct 2026 21:48:13 +0300
 Subject: [PATCH] pan/bi: fix derivatives on Mali-G71 (and the v6 CLPER lane
  immediate)
 
+Ported to Mesa 26.3 (quirks by arch/minor).
 ---
- src/panfrost/compiler/bifrost/bi_quirks.h     |  7 ++++-
- .../compiler/bifrost/bifrost_compile.c        | 26 +++++++++++++++++++
- 2 files changed, 32 insertions(+), 1 deletion(-)
-
 diff --git a/src/panfrost/compiler/bifrost/bi_quirks.h b/src/panfrost/compiler/bifrost/bi_quirks.h
-index 5305db6..c89a484 100644
+index 2d0bbc3..4e5292c 100644
 --- a/src/panfrost/compiler/bifrost/bi_quirks.h
 +++ b/src/panfrost/compiler/bifrost/bi_quirks.h
 @@ -25,6 +25,10 @@
@@ -22,23 +19,24 @@ index 5305db6..c89a484 100644
 +#define BIFROST_BROKEN_CLPER (1 << 2)
 +
  static inline unsigned
- bifrost_get_quirks(uint64_t gpu_id)
+ bifrost_get_quirks(unsigned arch, const struct pan_model *model)
  {
-@@ -32,7 +36,8 @@ bifrost_get_quirks(uint64_t gpu_id)
-       (PAN_ARCH_MAJOR(gpu_id) << 4) | PAN_ARCH_MINOR(gpu_id);
-    switch (arch_maj_min) {
-    case 0x60: /* G71 */
--      return BIFROST_NO_FP32_TRANSCENDENTALS | BIFROST_LIMITED_CLPER;
-+      return BIFROST_NO_FP32_TRANSCENDENTALS | BIFROST_LIMITED_CLPER |
-+             BIFROST_BROKEN_CLPER;
-    case 0x62: /* G72 */
-    case 0x70: /* G31 */
-       return BIFROST_LIMITED_CLPER;
+@@ -46,6 +50,10 @@ bifrost_get_quirks(unsigned arch, const struct pan_model *model)
+    if (arch < 7 || (arch == 7 && arch_minor < 2))
+       quirks |= BIFROST_LIMITED_CLPER;
+ 
++   /* G71 (arch 6.0) */
++   if (arch == 6 && arch_minor == 0)
++      quirks |= BIFROST_BROKEN_CLPER;
++
+    return quirks;
+ }
+ 
 diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
-index d3ec0cc..4470163 100644
+index 1ebd9ef..f016f27 100644
 --- a/src/panfrost/compiler/bifrost/bifrost_compile.c
 +++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
-@@ -1489,6 +1489,13 @@ static bi_index
+@@ -1393,6 +1393,13 @@ static bi_index
  bi_clper(bi_builder *b, bi_index s0, bi_index s1, enum bi_lane_op lop)
  {
     if (b->shader->quirks & BIFROST_LIMITED_CLPER) {
@@ -52,7 +50,7 @@ index d3ec0cc..4470163 100644
        if (lop == BI_LANE_OP_XOR) {
           bi_index lane_id = bi_fau(BIR_FAU_LANE_ID, false);
           s1 = bi_lshift_xor_i32(b, lane_id, s1, bi_imm_u8(0));
-@@ -1514,6 +1521,25 @@ bi_emit_derivative(bi_builder *b, bi_index dst, nir_intrinsic_instr *instr,
+@@ -1418,6 +1425,25 @@ bi_emit_derivative(bi_builder *b, bi_index dst, nir_intrinsic_instr *instr,
  
     unsigned sz = instr->def.bit_size;
  
@@ -78,6 +76,3 @@ index d3ec0cc..4470163 100644
     /* If all uses are fabs, the sign of the derivative doesn't matter. This is
      * inherently based on fine derivatives so we can't do it for coarse.
      */
--- 
-2.56.0
-
